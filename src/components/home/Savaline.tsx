@@ -204,6 +204,38 @@ export function Savaline({
         };
     }, [frameCount]);
 
+    // Handle canvas resizing
+    useEffect(() => {
+        const handleResize = () => {
+            if (!canvasRef.current) return;
+            const canvas = canvasRef.current;
+            const parent = canvas.parentElement;
+
+            if (parent) {
+                const dpr = window.devicePixelRatio || 1;
+                // Set display size (css)
+                canvas.style.width = '100%';
+                canvas.style.height = '100%';
+
+                // Set actual size in memory (scaled to account for extra pixel density)
+                canvas.width = parent.clientWidth * dpr;
+                canvas.height = parent.clientHeight * dpr;
+
+                // Normalize coordinate system to use css pixels
+                const ctx = canvas.getContext('2d');
+                if (ctx) ctx.scale(dpr, dpr);
+
+                // Re-render current frame
+                renderFrame(progress.get());
+            }
+        };
+
+        window.addEventListener('resize', handleResize);
+        handleResize();
+
+        return () => window.removeEventListener('resize', handleResize);
+    }, [progress, isLoaded]);
+
     const renderFrame = (latest: number) => {
         if (!canvasRef.current || imagesRef.current.length === 0) return;
 
@@ -219,8 +251,13 @@ export function Savaline({
 
         const img = imagesRef.current[frameIndex];
         if (img && img.complete && img.naturalWidth !== 0) {
-            const canvasWidth = canvas.width;
-            const canvasHeight = canvas.height;
+            // Because we scaled the context by DPR, we work with logical CSS pixels here
+            // But canvas.width/height are physical pixels.
+            // So we need to use parent dimensions for logic, or divide canvas dims by DPR.
+            const dpr = window.devicePixelRatio || 1;
+            const canvasWidth = canvas.width / dpr;
+            const canvasHeight = canvas.height / dpr;
+
             const imgWidth = img.naturalWidth;
             const imgHeight = img.naturalHeight;
 
@@ -241,6 +278,8 @@ export function Savaline({
                 y = 0;
             }
 
+            // Clear before drawing (important because aspect ratio might change)
+            context.clearRect(0, 0, canvasWidth, canvasHeight);
             context.drawImage(img, x, y, drawWidth, drawHeight);
         }
     };
@@ -275,8 +314,7 @@ export function Savaline({
             <canvas
                 ref={canvasRef}
                 className="w-full h-full object-cover"
-                width={1920}
-                height={1080}
+            // Width/Height are now managed by JS
             />
         </div>
     );
